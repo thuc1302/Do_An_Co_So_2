@@ -1,0 +1,86 @@
+version: '3.8'
+
+services:
+  # Service cho Web Server (PHP + Apache)
+  web:
+    # Build image từ Dockerfile trong thư mục hiện tại
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # Tên container
+    container_name: php-apache2
+    # Map port 80 trong container ra port 1019 trên máy host
+    ports:
+      - "1019:80"
+    # Mount toàn bộ thư mục dự án (./) vào thư mục web root của container
+    # LƯU Ý: Vẫn cần đảm bảo DocumentRoot trong Dockerfile trỏ đúng vào /var/www/html/app/public/
+    volumes:
+      - ./:/var/www/html 
+    # Khai báo các biến môi trường cho ứng dụng PHP (sẽ được tải từ file .env)
+    environment:
+      TZ: "Asia/Ho_Chi_Minh"
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_HOST: db # Tên service của MySQL container
+      DB_PORT: 3306
+    # Không tự động khởi động lại nếu dừng (theo yêu cầu của bạn)
+    restart: "no"
+    # Đảm bảo database (db service) đã chạy trước khi web service chạy
+    depends_on:
+      - db
+    # Gán vào mạng nội bộ
+    networks:
+      - app-network
+
+  # Service cho Database (MySQL)
+  db:
+    # Sử dụng image MySQL mới nhất
+    image: mysql:8.0
+    # Không tự động khởi động lại
+    restart: "no"
+    # Cấu hình biến môi trường cho MySQL (sẽ được tải từ file .env)
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_DATABASE}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    # Mount volume để lưu trữ dữ liệu MySQL
+    volumes:
+      - mysql_data:/var/lib/mysql
+    # Map port 3306 trong container ra port 4390 trên máy host
+    ports:
+      - "4390:3306"
+    # Gán vào mạng nội bộ
+    networks:
+      - app-network
+
+  # Service cho phpMyAdmin (Giao diện quản lý Database)
+  phpmyadmin:
+    # Sử dụng image phpmyadmin
+    image: phpmyadmin/phpmyadmin
+    # Không tự động khởi động lại
+    restart: "no"
+    # Map port 80 trong container ra port 4410 trên máy host
+    ports:
+      - "4410:80"
+    # Cấu hình kết nối đến MySQL container
+    environment:
+      PMA_HOST: db # Tên service của MySQL container
+      PMA_PORT: 3306
+      UPLOAD_LIMIT: 300M
+    # Phụ thuộc vào database service
+    depends_on:
+      - db
+    # Gán vào mạng nội bộ
+    networks:
+      - app-network
+
+# Khai báo Volumes để lưu trữ dữ liệu bền vững
+volumes:
+  mysql_data:
+
+# Khai báo Networks
+networks:
+  app-network:
+    driver: bridge
